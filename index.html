@@ -42,6 +42,14 @@ body {
 #archive-select option { background: #ffffff; color: #1f2937; }
 #archive-select::before { content: ''; }
 #archive-select option:first-child { color: #64748b; }
+.timestamps a.upload-entry {
+    background: #e8f4fd; border: 1px solid #b3dcf7;
+    color: #0066cc; padding: 6px 18px; border-radius: 20px;
+    text-decoration: none; cursor: pointer; font-size: 14px;
+    display: inline-flex; align-items: center;
+    opacity: 0.72; transition: opacity 0.2s;
+}
+.timestamps a.upload-entry:hover { opacity: 1; }
 .section { margin-bottom: 36px; }
 .section-title {
     font-size: 20px; font-weight: 700; color: #1f2937; margin-bottom: 16px;
@@ -311,6 +319,7 @@ body {
     .header h1 { font-size: 24px; letter-spacing: 3px; }
     .timestamps { flex-wrap: wrap; gap: 8px; font-size: 12px; }
     .timestamps span { padding: 4px 12px; }
+    .timestamps a.upload-entry { padding: 4px 12px; font-size: 12px; }
     .section { margin-bottom: 22px; }
     .section-title { font-size: 16px; flex-wrap: wrap; }
     .section-sub { font-size: 11px; }
@@ -350,6 +359,7 @@ body {
             <span>竣工时间: 2026-12-07</span>
             <span>531时间: 2026-12-09</span>
             <select id="archive-select" aria-label="历史存档"></select>
+            <a class="upload-entry" href="https://github.com/wujiezhang2017/longhubang-data/upload/main/中山五龙虎榜" target="_blank" rel="noopener" title="团队数据上传入口：上传数据文件后约2-3分钟自动更新本页面（需仓库协作者权限）">数据更新</a>
         </div>
     </div>
     <div class="section">
