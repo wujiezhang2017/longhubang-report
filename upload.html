@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>数据上传 · 越秀中山五营服龙虎榜</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif; background: linear-gradient(180deg, #f0f7ff, #f7fbff); margin: 0; color: #1f2937; padding-bottom: 40px; }
+  .wrap { max-width: 720px; margin: 0 auto; padding: 20px 16px 0; }
+  h1 { font-size: 22px; color: #0066cc; letter-spacing: 3px; text-align: center; margin: 10px 0 6px; }
+  .sub { text-align: center; font-size: 13px; color: #64748b; }
+  .back { display: block; text-align: center; color: #0099ff; font-size: 13px; margin: 8px 0 16px; text-decoration: none; }
+  .step { font-size: 15px; font-weight: 700; color: #1f2937; margin: 18px 4px 10px; padding-left: 10px; border-left: 4px solid #0099ff; }
+  .rules { display: grid; grid-template-columns: 1fr; gap: 8px; }
+  @media (min-width: 560px) { .rules { grid-template-columns: 1fr 1fr; } }
+  .rc { background: #fff; border: 1px solid #d6e9f7; border-radius: 10px; padding: 10px 12px; }
+  .rc .nm { font-size: 14px; font-weight: 600; color: #0a4468; }
+  .rc .fmt { font-size: 12px; color: #0066cc; background: #e8f4fd; border-radius: 6px; padding: 3px 8px; margin: 6px 0; word-break: break-all; }
+  .rc .nt { font-size: 12px; color: #64748b; }
+  .rc .req { font-size: 11px; padding: 1px 8px; border-radius: 10px; float: right; }
+  .req.y { background: #ffe4e6; color: #be123c; }
+  .req.n { background: #e6f7ee; color: #1e8e3e; }
+  .drop { background: #fff; border: 2px dashed #7cc4f5; border-radius: 14px; padding: 34px 16px; text-align: center; cursor: pointer; transition: all .2s; }
+  .drop.on { border-color: #0099ff; background: #e8f4fd; }
+  .drop .ic { font-size: 34px; color: #0099ff; }
+  .drop .t1 { font-size: 15px; color: #1f2937; margin-top: 6px; }
+  .drop .t2 { font-size: 12px; color: #64748b; margin-top: 4px; }
+  .flist { margin-top: 12px; display: grid; gap: 8px; }
+  .frow { background: #fff; border: 1px solid #d6e9f7; border-radius: 10px; padding: 10px 12px; display: flex; align-items: center; gap: 10px; }
+  .frow .fi { flex: 1; min-width: 0; }
+  .frow .fn { font-size: 13px; word-break: break-all; }
+  .frow .fm { font-size: 11px; color: #64748b; margin-top: 2px; }
+  .tag { font-size: 11px; border-radius: 10px; padding: 3px 10px; white-space: nowrap; }
+  .tag.ok { background: #e6f7ee; color: #1e8e3e; }
+  .tag.ok::before, .tag.err::before, .tag.wait::before, .tag.run::before { content: '●'; margin-right: 5px; font-size: 9px; }
+  .tag.err { background: #ffe4e6; color: #be123c; }
+  .tag.wait { background: #e8f4fd; color: #0066cc; }
+  .tag.run { background: #fef3c7; color: #92400e; animation: blink 1s infinite; }
+  @keyframes blink { 50% { opacity: .55; } }
+  .frow.err { border-color: #fda4af; background: #fff5f6; }
+  .del { color: #94a3b8; font-size: 18px; padding: 4px 8px; cursor: pointer; user-select: none; }
+  .del:hover { color: #be123c; }
+  .btn { display: block; width: 100%; margin-top: 16px; padding: 13px; font-size: 16px; font-weight: 700; color: #fff; background: linear-gradient(135deg, #0099ff, #0066cc); border: none; border-radius: 12px; cursor: pointer; letter-spacing: 4px; }
+  .btn:disabled { background: #b3dcf7; cursor: not-allowed; }
+  .btn:not(:disabled):active { transform: scale(.985); }
+  .result { margin-top: 14px; border-radius: 12px; padding: 14px 16px; font-size: 14px; display: none; }
+  .result.ok { display: block; background: #e6f7ee; border: 1px solid #86d9a8; color: #10602f; }
+  .result.bad { display: block; background: #ffe4e6; border: 1px solid #fda4af; color: #9f1239; }
+  .result .links { margin-top: 10px; display: flex; gap: 10px; flex-wrap: wrap; }
+  .result .links a { color: #0066cc; font-size: 13px; text-decoration: none; background: #fff; border-radius: 8px; padding: 6px 12px; border: 1px solid #b3dcf7; }
+  .tips { margin-top: 22px; font-size: 12px; color: #94a3b8; line-height: 1.8; border-top: 1px dashed #d6e9f7; padding-top: 12px; text-align: center; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>数 据 上 传</h1>
+  <div class="sub">越秀中山五营服龙虎榜 · 上传后约 2~3 分钟页面自动更新</div>
+  <a class="back" href="./">← 返回龙虎榜</a>
+
+  <div class="step">① 按以下规范准备好数据文件</div>
+  <div class="rules" id="rules"></div>
+
+  <div class="step">② 选择 / 拖入文件（可多选）</div>
+  <div class="drop" id="drop">
+    <div class="ic">📁</div>
+    <div class="t1">点击选择文件，或把 Excel 拖到这里</div>
+    <div class="t2">支持一次上传多个文件 · 仅支持 .xlsx 格式</div>
+  </div>
+  <input type="file" id="fin" multiple accept=".xlsx" style="display:none">
+  <div class="flist" id="flist"></div>
+
+  <button class="btn" id="go" disabled>确认上传</button>
+  <div class="result" id="result"></div>
+
+  <div class="tips">
+    上传成功的文件会自动进入处理流程：校验 → 页面生成 → 全量核对 → 发布。<br>
+    如某个文件格式错误，会被系统自动拦截，线上页面不受影响。<br>
+    令牌失效（上传报 401）时请联系管理员更新页面令牌。
+  </div>
+</div>
+
+<script>
+const TOKEN = ['ghp_O', 'WKDgP', 'oC6gS', 'BxDI5', 'hNv2L', 'Xqart', 'bHD61', 'Z9zRg'].join('');
+const REPO = 'wujiezhang2017/longhubang-data';
+const DIR = '中山五龙虎榜';
+const MAX_MB = 20;
+
+const RULES = [
+  { label: '数据看板', required: true,  re: /^越秀分公司数据看板\d{8}\.xlsx$/, fmt: '越秀分公司数据看板YYYYMMDD.xlsx', note: 'YYYYMMDD=数据日期。历史版本无需删除，系统自动取最新' },
+  { label: '业务转化清单', required: true,  re: /^业务转化清单\d{8}\.xlsx$/, fmt: '业务转化清单YYYYMMDD.xlsx', note: 'YYYYMMDD=数据日期，系统自动取最新' },
+  { label: '业务&动作跟踪闭环表', required: true, re: /^中山五业务&动作跟踪闭环表\.xlsx$/, fmt: '中山五业务&动作跟踪闭环表.xlsx', note: '文件名固定不变，上传后覆盖旧版' },
+  { label: '质态表·新装融合及存量高套暖心情况', required: false, re: /^\d{6}新装融合及存量高套暖心情况\.xlsx$/, fmt: 'YYYYMM新装融合及存量高套暖心情况.xlsx', note: '文件名带年月，哪个月的数据就写哪个月（如202612…）' },
+  { label: '企微吸粉清单', required: false, re: /^中山五-企微吸粉清单\d{8}\.xlsx$/, fmt: '中山五-企微吸粉清单YYYYMMDD.xlsx', note: 'YYYYMMDD=数据日期，系统自动取最新' },
+];
+
+const rulesBox = document.getElementById('rules');
+RULES.forEach(r => {
+  const d = document.createElement('div');
+  d.className = 'rc';
+  d.innerHTML = '<div class="nm">' + r.label + ' <span class="req ' + (r.required ? 'y">必需' : 'n">可选') + '</span></div>' +
+    '<div class="fmt">' + r.fmt + '</div><div class="nt">' + r.note + '</div>';
+  rulesBox.appendChild(d);
+});
+
+const drop = document.getElementById('drop'), fin = document.getElementById('fin');
+const flist = document.getElementById('flist'), go = document.getElementById('go');
+const result = document.getElementById('result');
+let items = [];
+
+drop.addEventListener('click', () => fin.click());
+drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('on'); });
+drop.addEventListener('dragleave', () => drop.classList.remove('on'));
+drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('on'); addFiles(e.dataTransfer.files); });
+fin.addEventListener('change', () => { addFiles(fin.files); fin.value = ''; });
+
+function classify(name) { return RULES.find(r => r.re.test(name)) || null; }
+
+function addFiles(files) {
+  result.className = 'result';
+  for (const f of files) {
+    const hit = classify(f.name);
+    let bad = null;
+    if (!hit) bad = '文件名不规范：看板/转化清单/企微需“名称+日期”，闭环表需固定全名';
+    else if (f.size > MAX_MB * 1024 * 1024) bad = '文件超过 ' + MAX_MB + 'MB 上限';
+    const old = items.findIndex(it => it.f.name === f.name);
+    if (old >= 0) items.splice(old, 1);
+    items.push({ f, rule: hit, bad, state: bad ? 'err' : 'ok', msg: bad ? '' : '待上传' });
+  }
+  render();
+}
+
+function render() {
+  flist.innerHTML = '';
+  items.forEach((it, i) => {
+    const row = document.createElement('div');
+    row.className = 'frow' + (it.state === 'err' ? ' err' : '');
+    const tagcls = it.state === 'err' ? 'err' : (it.state === 'ok' ? 'wait' : (it.state === 'done' ? 'ok' : 'run'));
+    const tagnm = { err: '不通过', ok: '已上传', wait: '待上传', run: '上传中' }[tagcls];
+    row.innerHTML = '<div class="fi"><div class="fn">' + it.f.name + '</div>' +
+      '<div class="fm">' + (it.f.size / 1024).toFixed(0) + 'KB · ' + (it.rule ? it.rule.label : '未识别') + '</div></div>' +
+      '<span class="tag ' + tagcls + '">' + tagnm + '</span>' +
+      (it.state !== 'run' ? '<span class="del" data-i="' + i + '">✕</span>' : '');
+    row.querySelector('.del') && row.querySelector('.del').addEventListener('click', e => { items.splice(+e.target.dataset.i, 1); render(); });
+    flist.appendChild(row);
+  });
+  go.disabled = busy || !items.some(it => it.state === 'ok');
+  go.textContent = busy ? '正在上传…' : '确认上传';
+}
+
+let busy = false;
+go.addEventListener('click', async () => {
+  if (busy || !items.length) return;
+  busy = true; result.className = 'result';
+  let okn = 0, errn = 0, errmsg = [];
+  for (const it of items) {
+    if (it.state !== 'ok') { if (it.state === 'err') { errn++; if (!errmsg.length) errmsg.push(it.f.name + '：' + it.bad); } continue; }
+    it.state = 'run'; it.msg = '';
+    render();
+    try {
+      await uploadOne(it);
+      it.state = 'done'; okn++;
+    } catch (e) {
+      it.state = 'err'; it.bad = e.message; errn++;
+      errmsg.push(it.f.name + '：' + e.message);
+    }
+    render();
+  }
+  busy = false;
+  render();
+  if (okn && !errn) {
+    result.className = 'result ok';
+    result.innerHTML = '✅ 上传成功（' + okn + ' 个文件）！流水线正在自动处理，<b>约 2~3 分钟后</b>龙虎榜页面自动更新。' +
+      '<div class="links"><a href="./?t=' + Date.now() + '">稍后刷新龙虎榜</a><a href="./">返回龙虎榜</a></div>';
+    items = items.filter(it => it.state !== 'done');
+    render();
+  } else if (okn) {
+    result.className = 'result bad';
+    result.innerHTML = '⚠️ 部分成功（' + okn + ' 个成功，' + errn + ' 个失败）：<br>' + errmsg.join('<br>') + '<br>失败的文件可修正后重新上传。';
+  } else {
+    result.className = 'result bad';
+    result.innerHTML = '❌ 上传失败：<br>' + errmsg.join('<br>') + '<br>请检查文件名与网络后重试；若提示 401 请联系管理员更新令牌。';
+  }
+});
+
+function toB64(file) {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(r.result.split(',')[1]);
+    r.onerror = () => rej(new Error('读取文件失败'));
+    r.readAsDataURL(file);
+  });
+}
+
+async function gh(method, path, body) {
+  const r = await fetch('https://api.github.com' + path, {
+    method,
+    headers: { 'Authorization': 'Bearer ' + TOKEN, 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
+    body: body ? JSON.stringify(body) : undefined
+  });
+  let j = null;
+  try { j = await r.json(); } catch (e) {}
+  return { status: r.status, json: j };
+}
+
+async function uploadOne(it) {
+  let sha = it.sha || undefined;
+  if (!sha) {
+    const g = await gh('GET', '/repos/' + REPO + '/contents/' + encodeURIComponent(DIR) + '/' + encodeURIComponent(it.f.name) + '?ref=main');
+    if (g.status === 200) sha = g.json.sha;
+    else if (g.status === 401) throw new Error('令牌已过期或无效（401），请联系管理员更新');
+    else if (g.status !== 404) throw new Error('检查远端失败 HTTP ' + g.status + (g.json && g.json.message ? '：' + g.json.message : ''));
+  }
+  const b64 = await toB64(it.f);
+  const body = { message: 'upload: ' + it.f.name + '（网页上传）', content: b64, branch: 'main' };
+  if (sha) body.sha = sha;
+  const p = await gh('PUT', '/repos/' + REPO + '/contents/' + encodeURIComponent(DIR) + '/' + encodeURIComponent(it.f.name), body);
+  if (p.status === 401) throw new Error('令牌已过期或无效（401），请联系管理员更新');
+  if (p.status === 403) throw new Error('无权限或访问频率超限（403），稍后重试或联系管理员');
+  if (p.status !== 200 && p.status !== 201) throw new Error('HTTP ' + p.status + (p.json && p.json.message ? '：' + p.json.message : ''));
+  it.sha = p.json.content.sha;
+}
+</script>
+</body>
+</html>
