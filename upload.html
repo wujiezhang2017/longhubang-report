@@ -50,6 +50,28 @@
   .result .links { margin-top: 10px; display: flex; gap: 10px; flex-wrap: wrap; }
   .result .links a { color: #0066cc; font-size: 13px; text-decoration: none; background: #fff; border-radius: 8px; padding: 6px 12px; border: 1px solid #b3dcf7; }
   .tips { margin-top: 22px; font-size: 12px; color: #94a3b8; line-height: 1.8; border-top: 1px dashed #d6e9f7; padding-top: 12px; text-align: center; }
+  .rf { color: #0066cc; font-size: 12px; padding: 4px 10px; cursor: pointer; border: 1px solid #b3dcf7; border-radius: 8px; background: #e8f4fd; white-space: nowrap; }
+  .rf:hover { background: #d3ebfb; }
+  .modal-mask { position: fixed; left: 0; top: 0; right: 0; bottom: 0; background: rgba(15, 23, 42, .45); z-index: 1000; display: none; align-items: center; justify-content: center; padding: 16px; }
+  .modal-mask.show { display: flex; }
+  .modal { background: #fff; border-radius: 16px; width: 100%; max-width: 420px; max-height: 86vh; overflow-y: auto; padding: 18px 18px 16px; box-shadow: 0 20px 60px rgba(2, 32, 71, .25); }
+  .mt { font-size: 17px; font-weight: 700; color: #0a4468; text-align: center; }
+  .mst { font-size: 12px; color: #64748b; text-align: center; margin-top: 4px; }
+  .orig { font-size: 13px; color: #1f2937; background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 8px; padding: 8px 10px; margin: 12px 0; word-break: break-all; }
+  .mlabel { font-size: 13px; font-weight: 600; color: #334155; margin: 12px 0 8px; }
+  .types { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { font-size: 13px; border: 1px solid #cbd5e1; border-radius: 20px; padding: 7px 14px; cursor: pointer; color: #334155; background: #fff; }
+  .chip.on { border-color: #0099ff; background: #e8f4fd; color: #0066cc; font-weight: 600; }
+  .minput { width: 100%; font-size: 15px; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 10px; color: #1f2937; font-family: inherit; }
+  .minput:focus { outline: none; border-color: #0099ff; }
+  .preview { font-size: 13px; color: #00602f; background: #e6f7ee; border: 1px solid #86d9a8; border-radius: 8px; padding: 8px 10px; word-break: break-all; }
+  .preview.bad { color: #9f1239; background: #ffe4e6; border-color: #fda4af; }
+  .mbtns { display: flex; gap: 10px; margin-top: 16px; }
+  .mbtn { flex: 1; padding: 11px; font-size: 15px; font-weight: 600; border-radius: 10px; cursor: pointer; border: none; letter-spacing: 2px; }
+  .mbtn.ghost { background: #f1f5f9; color: #475569; }
+  .mbtn.solid { background: linear-gradient(135deg, #0099ff, #0066cc); color: #fff; }
+  .mbtn.solid:disabled { background: #b3dcf7; cursor: not-allowed; }
+  .hidden { display: none !important; }
 </style>
 </head>
 <body>
@@ -75,8 +97,29 @@
 
   <div class="tips">
     上传成功的文件会自动进入处理流程：校验 → 页面生成 → 全量核对 → 发布。<br>
+    忘记命名也没关系：不符合规范的文件添加后会弹出重命名向导，选类型+日期自动生成标准名。<br>
     如某个文件格式错误，会被系统自动拦截，线上页面不受影响。<br>
     令牌失效（上传报 401）时请联系管理员更新页面令牌。
+  </div>
+</div>
+
+<div class="modal-mask" id="modalMask">
+  <div class="modal">
+    <div class="mt">该文件未按规范命名</div>
+    <div class="mst">选好类型和日期，系统自动帮您改成标准文件名</div>
+    <div class="orig" id="mOrig"></div>
+    <div class="mlabel">① 这是哪类数据？</div>
+    <div class="types" id="mTypes"></div>
+    <div id="mDateWrap">
+      <div class="mlabel" id="mDateLabel">② 数据日期</div>
+      <input type="date" id="mDate" class="minput">
+    </div>
+    <div class="mlabel">新文件名</div>
+    <div class="preview" id="mPreview"></div>
+    <div class="mbtns">
+      <button class="mbtn ghost" id="mCancel">取消</button>
+      <button class="mbtn solid" id="mOk">确定命名</button>
+    </div>
   </div>
 </div>
 
@@ -87,11 +130,11 @@ const DIR = '中山五龙虎榜';
 const MAX_MB = 20;
 
 const RULES = [
-  { label: '数据看板', required: true,  re: /^越秀分公司数据看板\d{8}\.xlsx$/, fmt: '越秀分公司数据看板YYYYMMDD.xlsx', note: 'YYYYMMDD=数据日期。历史版本无需删除，系统自动取最新' },
-  { label: '业务转化清单', required: true,  re: /^业务转化清单\d{8}\.xlsx$/, fmt: '业务转化清单YYYYMMDD.xlsx', note: 'YYYYMMDD=数据日期，系统自动取最新' },
-  { label: '业务&动作跟踪闭环表', required: true, re: /^中山五业务&动作跟踪闭环表\.xlsx$/, fmt: '中山五业务&动作跟踪闭环表.xlsx', note: '文件名固定不变，上传后覆盖旧版' },
-  { label: '质态表·新装融合及存量高套暖心情况', required: false, re: /^\d{6}新装融合及存量高套暖心情况\.xlsx$/, fmt: 'YYYYMM新装融合及存量高套暖心情况.xlsx', note: '文件名带年月，哪个月的数据就写哪个月（如202612…）' },
-  { label: '企微吸粉清单', required: false, re: /^中山五-企微吸粉清单\d{8}\.xlsx$/, fmt: '中山五-企微吸粉清单YYYYMMDD.xlsx', note: 'YYYYMMDD=数据日期，系统自动取最新' },
+  { key: 'kanban', needs: 'date', label: '数据看板', required: true,  re: /^越秀分公司数据看板\d{8}\.xlsx$/, fmt: '越秀分公司数据看板YYYYMMDD.xlsx', note: 'YYYYMMDD=数据日期。历史版本无需删除，系统自动取最新' },
+  { key: 'zhuanhua', needs: 'date', label: '业务转化清单', required: true,  re: /^业务转化清单\d{8}\.xlsx$/, fmt: '业务转化清单YYYYMMDD.xlsx', note: 'YYYYMMDD=数据日期，系统自动取最新' },
+  { key: 'bihuan', needs: 'fixed', label: '业务&动作跟踪闭环表', required: true, re: /^中山五业务&动作跟踪闭环表\.xlsx$/, fmt: '中山五业务&动作跟踪闭环表.xlsx', note: '文件名固定不变，上传后覆盖旧版' },
+  { key: 'zhitai', needs: 'month', label: '质态表·新装融合及存量高套暖心情况', required: false, re: /^\d{6}新装融合及存量高套暖心情况\.xlsx$/, fmt: 'YYYYMM新装融合及存量高套暖心情况.xlsx', note: '文件名带年月，哪个月的数据就写哪个月（如202612…）' },
+  { key: 'qiwei', needs: 'date', label: '企微吸粉清单', required: false, re: /^中山五-企微吸粉清单\d{8}\.xlsx$/, fmt: '中山五-企微吸粉清单YYYYMMDD.xlsx', note: 'YYYYMMDD=数据日期，系统自动取最新' },
 ];
 
 const rulesBox = document.getElementById('rules');
@@ -118,16 +161,21 @@ function classify(name) { return RULES.find(r => r.re.test(name)) || null; }
 
 function addFiles(files) {
   result.className = 'result';
+  let needRename = null;
   for (const f of files) {
     const hit = classify(f.name);
-    let bad = null;
-    if (!hit) bad = '文件名不规范：看板/转化清单/企微需“名称+日期”，闭环表需固定全名';
-    else if (f.size > MAX_MB * 1024 * 1024) bad = '文件超过 ' + MAX_MB + 'MB 上限';
-    const old = items.findIndex(it => it.f.name === f.name);
+    const tooBig = f.size > MAX_MB * 1024 * 1024;
+    let bad = null, canRename = false;
+    if (tooBig) bad = '文件超过 ' + MAX_MB + 'MB 上限';
+    else if (!hit) { bad = '文件名不规范：看板/转化清单/企微需“名称+日期”，闭环表需固定全名'; canRename = true; }
+    const old = items.findIndex(it => it.name === f.name);
     if (old >= 0) items.splice(old, 1);
-    items.push({ f, rule: hit, bad, state: bad ? 'err' : 'ok', msg: bad ? '' : '待上传' });
+    const it = { f, name: f.name, rule: hit, bad, canRename, state: bad ? 'err' : 'ok', msg: bad ? '' : '待上传' };
+    items.push(it);
+    if (canRename && !needRename) needRename = it;
   }
   render();
+  if (needRename) openRenameModal(needRename);
 }
 
 function render() {
@@ -137,10 +185,13 @@ function render() {
     row.className = 'frow' + (it.state === 'err' ? ' err' : '');
     const tagcls = it.state === 'err' ? 'err' : (it.state === 'ok' ? 'wait' : (it.state === 'done' ? 'ok' : 'run'));
     const tagnm = { err: '不通过', ok: '已上传', wait: '待上传', run: '上传中' }[tagcls];
-    row.innerHTML = '<div class="fi"><div class="fn">' + it.f.name + '</div>' +
-      '<div class="fm">' + (it.f.size / 1024).toFixed(0) + 'KB · ' + (it.rule ? it.rule.label : '未识别') + '</div></div>' +
+    row.innerHTML = '<div class="fi"><div class="fn">' + it.name + '</div>' +
+      '<div class="fm">' + (it.f.size / 1024).toFixed(0) + 'KB · ' + (it.rule ? it.rule.label : '未识别') + (it.state === 'err' && it.bad ? ' · ' + it.bad : '') + '</div></div>' +
       '<span class="tag ' + tagcls + '">' + tagnm + '</span>' +
+      (it.state === 'err' && it.canRename ? '<span class="rf" data-r="' + i + '">重命名</span>' : '') +
       (it.state !== 'run' ? '<span class="del" data-i="' + i + '">✕</span>' : '');
+    const rf = row.querySelector('.rf');
+    if (rf) rf.addEventListener('click', e => { openRenameModal(items[+e.target.dataset.r]); });
     row.querySelector('.del') && row.querySelector('.del').addEventListener('click', e => { items.splice(+e.target.dataset.i, 1); render(); });
     flist.appendChild(row);
   });
@@ -149,12 +200,101 @@ function render() {
 }
 
 let busy = false;
+
+// ===== 重命名向导 =====
+const mask = document.getElementById('modalMask');
+const mOrig = document.getElementById('mOrig');
+const mTypes = document.getElementById('mTypes');
+const mDateWrap = document.getElementById('mDateWrap');
+const mDateLabel = document.getElementById('mDateLabel');
+const mDate = document.getElementById('mDate');
+const mPreview = document.getElementById('mPreview');
+const mOk = document.getElementById('mOk');
+let renaming = null, selRule = null;
+const CHIP_LABEL = { kanban: '数据看板', zhuanhua: '转化清单', bihuan: '闭环表', zhitai: '质态表', qiwei: '企微清单' };
+
+function todayStr() {
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+
+function guessRule(name) {
+  const n = name || '';
+  if (/吸粉|企微/.test(n)) return RULES.find(r => r.key === 'qiwei');
+  if (/闭环/.test(n)) return RULES.find(r => r.key === 'bihuan');
+  if (/质态|暖心/.test(n)) return RULES.find(r => r.key === 'zhitai');
+  if (/转化|受理|竣工|破零/.test(n)) return RULES.find(r => r.key === 'zhuanhua');
+  if (/看板/.test(n)) return RULES.find(r => r.key === 'kanban');
+  return RULES[0];
+}
+
+function buildName(rule, dateStr) {
+  if (rule.key === 'bihuan') return '中山五业务&动作跟踪闭环表.xlsx';
+  const d8 = (dateStr || '').replace(/-/g, '');
+  if (rule.key === 'zhitai') return d8.slice(0, 6) + '新装融合及存量高套暖心情况.xlsx';
+  const prefix = { kanban: '越秀分公司数据看板', zhuanhua: '业务转化清单', qiwei: '中山五-企微吸粉清单' }[rule.key];
+  return prefix + d8 + '.xlsx';
+}
+
+function openRenameModal(it) {
+  if (busy || !it) return;
+  renaming = it;
+  selRule = guessRule(it.f.name);
+  if (!mDate.value) mDate.value = todayStr();
+  mOrig.textContent = '原文件：' + it.f.name;
+  mTypes.innerHTML = '';
+  RULES.forEach(r => {
+    const c = document.createElement('span');
+    c.className = 'chip';
+    c.textContent = CHIP_LABEL[r.key];
+    c.dataset.key = r.key;
+    c.addEventListener('click', () => { selRule = r; refreshModal(); });
+    mTypes.appendChild(c);
+  });
+  refreshModal();
+  mask.classList.add('show');
+}
+
+function refreshModal() {
+  [...mTypes.children].forEach(c => c.classList.toggle('on', c.dataset.key === selRule.key));
+  const needDate = selRule.needs !== 'fixed';
+  mDateWrap.classList.toggle('hidden', !needDate);
+  mDateLabel.textContent = selRule.needs === 'month' ? '② 数据所属月份（选当月任意一天）' : '② 数据日期';
+  if (needDate && !mDate.value) mDate.value = todayStr();
+  const ok = !needDate || !!mDate.value;
+  let name = '';
+  if (ok) name = buildName(selRule, mDate.value);
+  mPreview.textContent = ok ? '将命名为：' + name : '请选择日期';
+  mPreview.className = 'preview' + (ok ? '' : ' bad');
+  mOk.disabled = !ok;
+}
+
+function closeModal() { mask.classList.remove('show'); renaming = null; }
+
+mDate.addEventListener('input', refreshModal);
+mOk.addEventListener('click', () => {
+  if (!renaming || !selRule) return;
+  const newName = buildName(selRule, mDate.value);
+  const it = renaming;
+  const dup = items.findIndex(x => x !== it && x.name === newName);
+  if (dup >= 0) items.splice(dup, 1);
+  it.name = newName;
+  it.rule = classify(newName);
+  it.bad = ''; it.canRename = false; it.state = 'ok'; it.msg = '待上传';
+  closeModal();
+  render();
+  const next = items.find(x => x.state === 'err' && x.canRename);
+  if (next) openRenameModal(next);
+});
+document.getElementById('mCancel').addEventListener('click', closeModal);
+mask.addEventListener('click', e => { if (e.target === mask) closeModal(); });
+
 go.addEventListener('click', async () => {
   if (busy || !items.length) return;
   busy = true; result.className = 'result';
   let okn = 0, errn = 0, errmsg = [];
   for (const it of items) {
-    if (it.state !== 'ok') { if (it.state === 'err') { errn++; if (!errmsg.length) errmsg.push(it.f.name + '：' + it.bad); } continue; }
+    if (it.state !== 'ok') { if (it.state === 'err') { errn++; if (!errmsg.length) errmsg.push(it.name + '：' + it.bad); } continue; }
     it.state = 'run'; it.msg = '';
     render();
     try {
@@ -206,15 +346,15 @@ async function gh(method, path, body) {
 async function uploadOne(it) {
   let sha = it.sha || undefined;
   if (!sha) {
-    const g = await gh('GET', '/repos/' + REPO + '/contents/' + encodeURIComponent(DIR) + '/' + encodeURIComponent(it.f.name) + '?ref=main');
+    const g = await gh('GET', '/repos/' + REPO + '/contents/' + encodeURIComponent(DIR) + '/' + encodeURIComponent(it.name) + '?ref=main');
     if (g.status === 200) sha = g.json.sha;
     else if (g.status === 401) throw new Error('令牌已过期或无效（401），请联系管理员更新');
     else if (g.status !== 404) throw new Error('检查远端失败 HTTP ' + g.status + (g.json && g.json.message ? '：' + g.json.message : ''));
   }
   const b64 = await toB64(it.f);
-  const body = { message: 'upload: ' + it.f.name + '（网页上传）', content: b64, branch: 'main' };
+  const body = { message: 'upload: ' + it.name + '（网页上传）', content: b64, branch: 'main' };
   if (sha) body.sha = sha;
-  const p = await gh('PUT', '/repos/' + REPO + '/contents/' + encodeURIComponent(DIR) + '/' + encodeURIComponent(it.f.name), body);
+  const p = await gh('PUT', '/repos/' + REPO + '/contents/' + encodeURIComponent(DIR) + '/' + encodeURIComponent(it.name), body);
   if (p.status === 401) throw new Error('令牌已过期或无效（401），请联系管理员更新');
   if (p.status === 403) throw new Error('无权限或访问频率超限（403），稍后重试或联系管理员');
   if (p.status !== 200 && p.status !== 201) throw new Error('HTTP ' + p.status + (p.json && p.json.message ? '：' + p.json.message : ''));
