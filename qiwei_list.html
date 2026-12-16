@@ -42,14 +42,14 @@ body {
 #archive-select option { background: #ffffff; color: #1f2937; }
 #archive-select::before { content: ''; }
 #archive-select option:first-child { color: #64748b; }
-.timestamps a.upload-entry {
+.timestamps a.upload-entry, .timestamps a.rank-entry {
     background: #e8f4fd; border: 1px solid #b3dcf7;
     color: #0066cc; padding: 6px 18px; border-radius: 20px;
     text-decoration: none; cursor: pointer; font-size: 14px;
     display: inline-flex; align-items: center;
     opacity: 0.72; transition: opacity 0.2s;
 }
-.timestamps a.upload-entry:hover { opacity: 1; }
+.timestamps a.upload-entry:hover, .timestamps a.rank-entry:hover { opacity: 1; }
 .section { margin-bottom: 36px; }
 .section-title {
     font-size: 20px; font-weight: 700; color: #1f2937; margin-bottom: 16px;
@@ -319,7 +319,7 @@ body {
     .header h1 { font-size: 24px; letter-spacing: 3px; }
     .timestamps { flex-wrap: wrap; gap: 8px; font-size: 12px; }
     .timestamps span { padding: 4px 12px; }
-    .timestamps a.upload-entry { padding: 4px 12px; font-size: 12px; }
+    .timestamps a.upload-entry, .timestamps a.rank-entry { padding: 4px 12px; font-size: 12px; }
     .section { margin-bottom: 22px; }
     .section-title { font-size: 16px; flex-wrap: wrap; }
     .section-sub { font-size: 11px; }
