@@ -134,7 +134,7 @@ const RULES = [
   { key: 'zhuanhua', needs: 'date', label: '业务转化清单', required: true,  re: /^业务转化清单\d{8}\.xlsx$/, fmt: '业务转化清单YYYYMMDD.xlsx', note: 'YYYYMMDD=数据日期，系统自动取最新' },
   { key: 'bihuan', needs: 'fixed', label: '业务&动作跟踪闭环表', required: true, re: /^中山五业务&动作跟踪闭环表\.xlsx$/, fmt: '中山五业务&动作跟踪闭环表.xlsx', note: '文件名固定不变，上传后覆盖旧版' },
   { key: 'zhitai', needs: 'month', label: '质态表·新装融合及存量高套暖心情况', required: false, re: /^\d{6}新装融合及存量高套暖心情况\.xlsx$/, fmt: 'YYYYMM新装融合及存量高套暖心情况.xlsx', note: '文件名带年月，哪个月的数据就写哪个月（如202612…）' },
-  { key: 'qiwei', needs: 'date', label: '企微吸粉清单', required: false, re: /^中山五-企微吸粉清单\d{8}\.xlsx$/, fmt: '中山五-企微吸粉清单YYYYMMDD.xlsx', note: 'YYYYMMDD=数据日期，系统自动取最新' },
+  { key: 'qiwei', needs: 'date', label: '企微吸粉清单', required: false, re: /^中山五-企微吸粉清单\d{8}\.xlsx$/, fmt: '中山五-企微吸粉清单YYYYMMDD.xlsx', note: 'YYYYMMDD=数据日期，系统自动取最新。需含"未去重"sheet（企微吸粉3列），新入网是否加粉清单、装维上门工单清单两个sheet若有则同步更新未吸粉两列' },
 ];
 
 const rulesBox = document.getElementById('rules');
