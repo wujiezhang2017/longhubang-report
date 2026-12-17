@@ -70,9 +70,13 @@ h1.big { text-align: center; font-size: 40px; margin: 6px 0 4px; letter-spacing:
 .no-badge.w { background: radial-gradient(circle at 32% 28%, #e08b8b, #a33c3c 62%, #6e2020); color: #ffffff; }
 .c-name { grid-column: 2; grid-row: 2; font-size: 18px; font-weight: 700; color: #1f2937; letter-spacing: 2px; white-space: nowrap; }
 .p-row.gold.first .c-name { font-size: 19px; color: #7c2d12; }
-/* 2026-12-16 七轮+八轮：c-val 固定第2行与姓名齐平（增存/价值榜参考强合约节奏）；后三姓名跨两行垂直居中 */
+/* 2026-12-16 七轮+八轮：c-val 固定第2行与姓名齐平（强合约/含徽标榜：数值/徽标两行结构）*/
 .c-val { grid-column: 3; grid-row: 2; font-size: 24px; font-weight: 800; color: #92400e; }
 .p-row.lose .c-name { grid-row: 1 / 3; }
+/* 2026-12-17 九轮：增存高套/价值积分榜（notag）——号牌+称号/姓名左对齐、完成值右对齐跨两行垂直居中 */
+.p-row.notag { grid-template-columns: auto auto 1fr; }
+.p-row.notag .no-badge, .p-row.notag .m-tt, .p-row.notag .c-name { justify-self: start; }
+.p-row.notag .c-val { grid-row: 1 / 3; justify-self: end; align-self: center; }
 .p-row.gold.first .c-val { font-size: 26px; color: #b45309; }
 .p-row.lose .c-val { color: #b91c1c; }
 .c-val small { font-size: 12px; font-weight: 400; color: #9a6b3f; margin-left: 2px; }
