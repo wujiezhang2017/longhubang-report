@@ -72,12 +72,28 @@
   .mbtn.solid { background: linear-gradient(135deg, #0099ff, #0066cc); color: #fff; }
   .mbtn.solid:disabled { background: #b3dcf7; cursor: not-allowed; }
   .hidden { display: none !important; }
+  /* 2026-12-17 需求：上传后刷新确认弹窗 */
+  .pub-steplist { margin-top: 14px; display: grid; gap: 12px; }
+  .pub-step { display: flex; gap: 10px; align-items: flex-start; }
+  .pub-step .ic { flex: 0 0 22px; font-size: 15px; text-align: center; line-height: 22px; }
+  .pub-step .bd { flex: 1; min-width: 0; }
+  .pub-step .tt { font-size: 14px; font-weight: 600; color: #0a4468; }
+  .pub-step.bad .tt { color: #9f1239; }
+  .pub-step.warn .tt { color: #92400e; }
+  .pub-step .ss { font-size: 12px; color: #64748b; margin-top: 3px; line-height: 1.8; word-break: break-word; }
+  .pub-log { background: #0f172a; color: #e2e8f0; font-size: 11px; border-radius: 8px; padding: 8px 10px; margin-top: 6px; max-height: 150px; overflow: auto; white-space: pre-wrap; word-break: break-all; font-family: Consolas, Menlo, monospace; line-height: 1.6; }
+  .pub-concl { margin-top: 14px; border-radius: 10px; padding: 12px 14px; font-size: 14px; display: none; line-height: 1.8; }
+  .pub-concl.ok { display: block; background: #e6f7ee; border: 1px solid #86d9a8; color: #10602f; }
+  .pub-concl.bad { display: block; background: #ffe4e6; border: 1px solid #fda4af; color: #9f1239; }
+  .pub-concl.warn { display: block; background: #fef3c7; border: 1px solid #fcd34d; color: #92400e; }
+  .pub-concl .links { margin-top: 10px; display: flex; gap: 10px; flex-wrap: wrap; }
+  .pub-concl .links a { color: #0066cc; font-size: 13px; text-decoration: none; background: #fff; border-radius: 8px; padding: 6px 12px; border: 1px solid #b3dcf7; }
 </style>
 </head>
 <body>
 <div class="wrap">
   <h1>数 据 上 传</h1>
-  <div class="sub">越秀中山五营服龙虎榜 · 上传后约 2~3 分钟页面自动更新</div>
+  <div class="sub">越秀中山五营服龙虎榜 · 上传后自动跟踪发布进度（约 2~5 分钟）</div>
   <a class="back" href="./">← 返回龙虎榜</a>
 
   <div class="step">① 按以下规范准备好数据文件</div>
@@ -96,10 +112,23 @@
   <div class="result" id="result"></div>
 
   <div class="tips">
-    上传成功的文件会自动进入处理流程：校验 → 页面生成 → 全量核对 → 发布。<br>
+    上传成功后自动弹出<span style="color:#0066cc">刷新结果确认</span>：核对文件是否入库、流水线是否跑完、线上页面日期是否真的更新。<br>
+    如有格式/命名/数据错位问题，弹窗会指出失败的环节与原因，线上页面保持旧数据不受影响。<br>
     忘记命名也没关系：不符合规范的文件添加后会弹出重命名向导，选类型+日期自动生成标准名。<br>
-    如某个文件格式错误，会被系统自动拦截，线上页面不受影响。<br>
     令牌失效（上传报 401）时请联系管理员更新页面令牌。
+  </div>
+</div>
+
+<div class="modal-mask" id="pubMask">
+  <div class="modal" style="max-width:460px">
+    <div class="mt" id="pubTitle">刷新结果确认</div>
+    <div class="mst" id="pubSub">正在核对本次上传是否让线上页面完成刷新…</div>
+    <div class="pub-steplist" id="pubList"></div>
+    <div class="pub-concl" id="pubConcl"></div>
+    <div class="mbtns">
+      <button class="mbtn ghost hidden" id="pubRecheck">再检查一次</button>
+      <button class="mbtn solid" id="pubClose">关闭</button>
+    </div>
   </div>
 </div>
 
@@ -291,15 +320,21 @@ mask.addEventListener('click', e => { if (e.target === mask) closeModal(); });
 
 go.addEventListener('click', async () => {
   if (busy || !items.length) return;
-  busy = true; result.className = 'result';
+  busy = true; result.className = 'result'; result.innerHTML = '';
   let okn = 0, errn = 0, errmsg = [];
+  // 2026-12-17：上传前取一次云端目录（最新文件名/日期 + 同名 sha，省去逐文件查询）
+  let cloud = { map: {}, latest: {} };
+  try { cloud = await fetchCloudIndex(); } catch (e) {}
+  const before = await fetchOnlineDates().catch(() => null);
+  const uploaded = [];
   for (const it of items) {
     if (it.state !== 'ok') { if (it.state === 'err') { errn++; if (!errmsg.length) errmsg.push(it.name + '：' + it.bad); } continue; }
     it.state = 'run'; it.msg = '';
     render();
     try {
-      await uploadOne(it);
+      await uploadOne(it, cloud.map);
       it.state = 'done'; okn++;
+      uploaded.push({ name: it.name, rule: it.rule, ymd: fileYmd(it.name, it.rule) });
     } catch (e) {
       it.state = 'err'; it.bad = e.message; errn++;
       errmsg.push(it.f.name + '：' + e.message);
@@ -307,21 +342,21 @@ go.addEventListener('click', async () => {
     render();
   }
   busy = false;
-  render();
-  if (okn && !errn) {
-    result.className = 'result ok';
-    result.innerHTML = '✅ 上传成功（' + okn + ' 个文件）！流水线正在自动处理，<b>约 2~3 分钟后</b>龙虎榜页面自动更新。' +
-      '<div class="links"><a href="./?t=' + Date.now() + '">稍后刷新龙虎榜</a><a href="./">返回龙虎榜</a></div>';
-    items = items.filter(it => it.state !== 'done');
+  if (!okn) {
     render();
-  } else if (okn) {
-    result.className = 'result bad';
-    result.innerHTML = '⚠️ 部分成功（' + okn + ' 个成功，' + errn + ' 个失败）：<br>' + errmsg.join('<br>') + '<br>失败的文件可修正后重新上传。';
-  } else {
     result.className = 'result bad';
     result.innerHTML = '❌ 上传失败：<br>' + errmsg.join('<br>') + '<br>请检查文件名与网络后重试；若提示 401 请联系管理员更新令牌。';
+    return;
   }
+  itemssync();
+  publishCheck({ t0: Date.now(), files: uploaded, cloud, before, okn, errn, errmsg });
+  render();
 });
+
+// 上传成功的行从待传列表移除（保留失败行）
+function itemssync() {
+  items = items.filter(it => it.state !== 'done');
+}
 
 function toB64(file) {
   return new Promise((res, rej) => {
@@ -343,8 +378,8 @@ async function gh(method, path, body) {
   return { status: r.status, json: j };
 }
 
-async function uploadOne(it) {
-  let sha = it.sha || undefined;
+async function uploadOne(it, cloudMap) {
+  let sha = it.sha || (cloudMap && cloudMap[it.name]) || undefined;
   if (!sha) {
     const g = await gh('GET', '/repos/' + REPO + '/contents/' + encodeURIComponent(DIR) + '/' + encodeURIComponent(it.name) + '?ref=main');
     if (g.status === 200) sha = g.json.sha;
@@ -360,6 +395,331 @@ async function uploadOne(it) {
   if (p.status !== 200 && p.status !== 201) throw new Error('HTTP ' + p.status + (p.json && p.json.message ? '：' + p.json.message : ''));
   it.sha = p.json.content.sha;
 }
+
+// ===== 2026-12-17 需求：上传后刷新结果确认弹窗 =====
+// 核对三件事：①文件是否入库 ②流水线是否跑完（失败时指出环节/原因）③线上页面日期是否真的刷新
+const pubMask = document.getElementById('pubMask');
+const pubList = document.getElementById('pubList');
+const pubConcl = document.getElementById('pubConcl');
+const pubSub = document.getElementById('pubSub');
+const pubRecheck = document.getElementById('pubRecheck');
+const pubClose = document.getElementById('pubClose');
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const ICON = { ok: '✅', bad: '❌', warn: '⚠️', run: '⏳', wait: '◻️' };
+const STEP_HINT = [
+  ['预检', '文件命名或类型不符合规范（如文件名前缀不认识、不是 .xlsx），请按第①步规则重命名后重新上传'],
+  ['生成', '表格结构/表头与模板不一致（可能列错位、缺列、sheet 被改名），请对照模板核对后重新上传'],
+  ['全量验证', '生成内容与核对规则不一致（数据异常），线上页面保持旧数据；请联系管理员查看日志'],
+  ['发布', '页面已生成但发布到线上失败，请联系管理员'],
+  ['检出', '流水线环境异常，请联系管理员'],
+  ['安装依赖', '流水线环境异常，请联系管理员'],
+];
+
+function fileYmd(name, rule) {
+  if (!rule || !name) return '';
+  if (rule.key === 'bihuan') return '';
+  if (rule.key === 'zhitai') { const m = /^(\d{6})/.exec(name); return m ? m[1] : ''; }
+  const m = /(\d{8})\.xlsx$/.exec(name);
+  return m ? m[1] : '';
+}
+function ymd2dash(y) { return y.slice(0, 4) + '-' + y.slice(4, 6) + '-' + y.slice(6, 8); }
+
+// 云端目录（一次请求）：同名 sha + 各类最新文件名（判断新旧/覆盖）
+async function fetchCloudIndex() {
+  const out = { map: {}, latest: {} };
+  const r = await gh('GET', '/repos/' + REPO + '/contents/' + encodeURIComponent(DIR) + '?ref=main');
+  if (r.status !== 200 || !Array.isArray(r.json)) return out;
+  const names = [];
+  r.json.forEach(x => { if (x.type === 'file') { out.map[x.name] = x.sha; names.push(x.name); } });
+  RULES.forEach(rule => {
+    const cands = names.filter(n => rule.re.test(n));
+    if (!cands.length) return;
+    cands.sort((a, b) => (fileYmd(a, rule) < fileYmd(b, rule)) ? 1 : -1);
+    out.latest[rule.key] = cands[0];
+  });
+  return out;
+}
+
+// 线上主页日期字段（upload.html 与 index.html 同目录，直接同源拉取）
+async function fetchOnlineDates() {
+  const r = await fetch('./index.html?t=' + Date.now(), { cache: 'no-store' });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const html = await r.text();
+  const pick = re => { const m = re.exec(html); return m ? m.slice(1) : null; };
+  return {
+    kanban: (pick(/竣工时间[:：]\s*(\d{4}-\d{2}-\d{2})/) || [])[0] || null,
+    zh: (pick(/531时间[:：]\s*(\d{4}-\d{2}-\d{2})/) || [])[0] || null,
+    qw: (pick(/企微吸粉清单\s*(\d{8})/) || [])[0] || null,
+    zt: pick(/质态数据截至\s*(\d{1,2})月(\d{1,2})日/),
+    eco: pick(/生态数据截至\s*(\d{1,2})月(\d{1,2})日/),
+  };
+}
+
+let pub = null;
+
+function publishCheck(ctx) {
+  const oldNotes = [];
+  ctx.files.forEach(f => {
+    const latest = ctx.cloud.latest[f.rule.key] || '';
+    const cy = fileYmd(latest, f.rule);
+    if (cy && f.ymd && f.ymd < cy) oldNotes.push(f.name + '：云端同类最新为 ' + latest + '，本文件日期更旧，<b>页面不会被它更新</b>');
+    else if (cy && f.ymd && f.ymd === cy) oldNotes.push(f.name + '：与云端最新版本同名覆盖（内容替换，页面日期不变）');
+  });
+  pub = {
+    ctx, stopped: false, phase: 'run',
+    steps: {
+      put: { st: 'ok', tt: '文件已入库',
+             ss: '成功 <b>' + ctx.okn + '</b> 个' + (ctx.errn ? '，失败 <b>' + ctx.errn + '</b> 个：' + esc(ctx.errmsg.join('；')) : '') },
+      old: { st: 'warn', tt: '文件名新旧提示', ss: oldNotes.join('<br>'), hidden: !oldNotes.length },
+      run: { st: 'run', tt: '流水线处理', ss: '等待流水线触发…' },
+      online: { st: 'wait', tt: '线上页面确认', ss: '等待流水线完成后核对页面日期' },
+    },
+    concl: null, canRecheck: false,
+  };
+  pubMask.classList.add('show');
+  pubSub.textContent = '已上传 ' + ctx.files.length + ' 个文件，正在跟踪自动发布进度…';
+  pubRender();
+  pubTrack();
+}
+
+function pubRender() {
+  if (!pub) return;
+  const st = pub.steps;
+  pubList.innerHTML = ['put', 'old', 'run', 'online'].filter(k => !st[k].hidden).map(k => {
+    const s = st[k];
+    return '<div class="pub-step ' + (s.st || 'wait') + '"><div class="ic">' + (ICON[s.st] || '◻️') + '</div>' +
+      '<div class="bd"><div class="tt">' + s.tt + '</div>' + (s.ss ? '<div class="ss">' + s.ss + '</div>' : '') + '</div></div>';
+  }).join('');
+  pubConcl.className = 'pub-concl' + (pub.concl ? ' ' + pub.concl.cls : '');
+  pubConcl.innerHTML = pub.concl ? pub.concl.html : '';
+  pubRecheck.classList.toggle('hidden', !pub.canRecheck);
+}
+
+// 轮询流水线：找到本次上传触发的 run，跟踪至全部完成；失败时指出环节与日志摘录
+async function pubTrack() {
+  const p = pub, st = p.steps;
+  p.phase = 'run';
+  const t0 = p.ctx.t0 - 180000;
+  const names = new Set(p.ctx.files.map(f => f.name));
+  const deadline = Date.now() + 15 * 60 * 1000;
+  const mineOf = runs => runs.filter(w => {
+    const msg = ((w.head_commit && w.head_commit.message) || '').split('\n')[0].trim();
+    if (!msg.startsWith('upload: ') || !msg.endsWith('（网页上传）')) return false;
+    const nm = msg.slice(8, -6);
+    return names.has(nm) && new Date(w.created_at).getTime() >= t0;
+  });
+  while (!p.stopped) {
+    try {
+      const r = await gh('GET', '/repos/' + REPO + '/actions/runs?per_page=20');
+      if (r.status === 401) {
+        st.run.st = 'bad'; st.run.tt = '流水线状态无法查询';
+        st.run.ss = '令牌已过期或无效（401），请联系管理员更新令牌。文件已入库，流水线可能仍在自动运行。';
+        pubRender();
+        return;
+      }
+      const mine = mineOf(((r.json && r.json.workflow_runs) || []));
+      const done = mine.filter(w => w.status === 'completed');
+      const badruns = done.filter(w => w.conclusion !== 'success');
+      st.run.ss = '已发现 ' + mine.length + '/' + names.size + ' 条流水线 · 完成 ' + done.length + ' · ' +
+        (mine.length - done.length ? '排队/运行中 ' + (mine.length - done.length) : '无等待');
+      const running = mine.find(w => w.status !== 'completed');
+      if (running) st.run.ss += '<br>当前：第 ' + (mine.indexOf(running) + 1) + ' 条 · ' + (running.status === 'queued' ? '排队中' : '运行中');
+      if (mine.length < names.size && Date.now() - p.ctx.t0 > 120000)
+        st.run.ss += '<br>' + (names.size - mine.length) + ' 个文件未触发流水线（内容与云端完全相同时 GitHub 不产生新提交，属正常）';
+      pubRender();
+      if (!mine.length && Date.now() - p.ctx.t0 > 120000) {
+        st.run.st = 'warn'; st.run.tt = '未检测到流水线';
+        st.run.ss = '2 分钟内未发现本次上传触发的流水线。若文件内容与云端完全相同，GitHub 不会产生新提交，无需刷新；否则请点“再检查一次”。';
+        st.online.st = 'wait'; st.online.ss = '未执行页面核对';
+        p.concl = { cls: 'warn', html: '⚠️ 未检测到流水线运行，无法确认刷新。<br>若您上传的文件与云端已有版本内容完全一致，线上数据本来就是最新的；否则请点“再检查一次”。' };
+        p.canRecheck = true;
+        pubRender();
+        return;
+      }
+      if (badruns.length) {
+        const info = await fetchRunFail(badruns[0].id);
+        const hint = (STEP_HINT.find(h => (info.step || '').indexOf(h[0]) >= 0) || [, '请联系管理员查看流水线日志'])[1];
+        st.run.st = 'bad'; st.run.tt = '流水线失败';
+        st.run.ss += '<br>失败环节：<b>' + esc(info.step || '未知步骤') + '</b><br>' + hint +
+          (info.log ? '<div class="pub-log">' + esc(info.log) + '</div>' : '');
+        st.online.st = 'wait'; st.online.ss = '流水线失败，未进行页面刷新（线上保持旧数据，不受影响）';
+        p.concl = { cls: 'bad', html: '❌ 本次数据<b>未能发布</b>：流水线失败于「' + esc(info.step || '未知步骤') + '」。<br>请按上面的提示修正后重新上传；线上页面保持旧数据，不受影响。' };
+        pubRender();
+        return;
+      }
+      if (mine.length > 0 && done.length === mine.length && Date.now() - t0 > 45000) {
+        st.run.st = 'ok'; st.run.tt = '流水线处理完成 · ' + done.length + ' 条全部成功' +
+          (mine.length < names.size ? '（' + (names.size - mine.length) + ' 个文件未触发，内容与云端一致时属正常）' : '');
+        pubRender();
+        await pubOnline();
+        return;
+      }
+      if (Date.now() > deadline) {
+        st.run.st = 'warn';
+        st.run.ss += '<br>等待超过 15 分钟仍未全部完成，流水线可能仍在排队。';
+        p.concl = { cls: 'warn', html: '⚠️ 流水线尚未全部完成，暂无法确认刷新结果。<br>可稍后点“再检查一次”，或直接打开龙虎榜查看。' };
+        p.canRecheck = true;
+        pubRender();
+        return;
+      }
+    } catch (e) {
+      st.run.ss = '查询流水线状态失败（' + esc(e.message) + '），5 秒后重试…';
+      pubRender();
+    }
+    await sleep(5000);
+  }
+}
+
+async function fetchRunFail(runId) {
+  const out = { step: '', log: '' };
+  try {
+    const j = await gh('GET', '/repos/' + REPO + '/actions/runs/' + runId + '/jobs');
+    const job = ((j.json && j.json.jobs) || [])[0];
+    if (!job) return out;
+    const fs = (job.steps || []).find(s => s.conclusion === 'failure');
+    out.step = fs ? fs.name : '';
+    try {
+      const lr = await fetch('https://api.github.com/repos/' + REPO + '/actions/jobs/' + job.id + '/logs',
+        { headers: { 'Authorization': 'Bearer ' + TOKEN } });
+      if (lr.ok) out.log = pickErrLines((await lr.text()).replace(/\u001b\[[0-9;]*m/g, ''));
+    } catch (e) {}
+  } catch (e) {}
+  return out;
+}
+
+function pickErrLines(txt) {
+  const lines = txt.split('\n');
+  const pats = [/\[预检\]/, /Traceback/, /^\s*File "/, /Error\b/, /错误/, /FAIL/, /exit code/i];
+  const idxs = [];
+  lines.forEach((l, i) => { if (pats.some(p => p.test(l))) idxs.push(i); });
+  if (!idxs.length) return lines.filter(l => l.trim()).slice(-6).join('\n').slice(0, 1200);
+  const used = new Set(), picked = [];
+  idxs.slice(-6).forEach(i => {
+    for (let k = Math.max(0, i - 1); k <= Math.min(lines.length - 1, i + 1); k++) {
+      if (!used.has(k) && lines[k].trim()) { used.add(k); picked.push([k, lines[k].trim()]); }
+    }
+  });
+  picked.sort((a, b) => a[0] - b[0]);
+  return picked.map(x => x[1]).join('\n').slice(0, 1200);
+}
+
+// 期望：由本次上传文件名推出线上应出现的日期；旧版文件按“预期不采用”处理
+function buildExpect(ctx) {
+  const exp = [], seen = new Set();
+  for (const f of ctx.files) {
+    const cy = fileYmd(ctx.cloud.latest[f.rule.key] || '', f.rule);
+    if (cy && f.ymd && f.ymd < cy) { exp.push({ kind: 'old', f }); continue; }
+    let e = null;
+    if (f.rule.key === 'kanban') e = { kind: 'kanban', want: ymd2dash(f.ymd) };
+    else if (f.rule.key === 'zhuanhua') e = { kind: 'zh', want: ymd2dash(f.ymd) };
+    else if (f.rule.key === 'qiwei') e = { kind: 'qw', want: f.ymd };
+    else if (f.rule.key === 'zhitai') e = { kind: 'zt', want: f.ymd.slice(4, 6) };
+    else if (f.rule.key === 'bihuan') e = { kind: 'eco' };
+    if (e) { const sig = e.kind + '|' + (e.want || ''); if (!seen.has(sig)) { seen.add(sig); exp.push(e); } }
+  }
+  return exp;
+}
+
+function evalExpect(exp, dates, ctx) {
+  return exp.map(e => {
+    if (e.kind === 'old') return { label: '旧版文件 ' + e.f.name, ok: true, soft: true, got: '按预期不采用', note: '日期早于云端最新，页面保持最新版本' };
+    if (e.kind === 'kanban') return { label: '竣工时间', want: e.want, got: dates.kanban || '未找到', ok: dates.kanban === e.want };
+    if (e.kind === 'zh') return { label: '531时间', want: e.want, got: dates.zh || '未找到', ok: dates.zh === e.want };
+    if (e.kind === 'qw') return { label: '企微清单日期', want: e.want, got: dates.qw || '未找到', ok: dates.qw === e.want };
+    if (e.kind === 'zt') {
+      const got = dates.zt ? (dates.zt[0] + '月' + dates.zt[1] + '日') : '未找到';
+      const ok = !!(dates.zt && dates.zt[0] === e.want);
+      return { label: '质态数据截至（' + e.want + '月）', want: e.want + '月', got, ok, soft: !ok, note: ok ? '' : '质态表按“截至日”展示，可能跨月，仅供参考' };
+    }
+    const got = dates.eco ? (dates.eco[0] + '月' + dates.eco[1] + '日') : '未找到';
+    const b = ctx.before && ctx.before.eco;
+    const changed = !!(b && dates.eco && (b[0] !== dates.eco[0] || b[1] !== dates.eco[1]));
+    return { label: '生态数据截至', got, ok: changed, soft: !changed, note: changed ? '' : '与上传前相同（表内数据日期可能未变）' };
+  });
+}
+
+function renderChecks(res) {
+  return res.map(r => {
+    const ic = r.ok ? '✅' : (r.soft ? '⚠️' : '❌');
+    let t = ic + ' ' + r.label + '：';
+    if (r.want) t += r.ok ? '已更新为 ' + esc(r.got) : '期望 ' + esc(r.want) + '，当前 ' + esc(r.got);
+    else t += esc(r.got);
+    if (r.note) t += '；' + esc(r.note);
+    return t;
+  }).join('<br>');
+}
+
+// 流水线成功后：轮询线上页面，断言日期真的刷新
+async function pubOnline() {
+  const p = pub, st = p.steps;
+  p.phase = 'online'; p.canRecheck = false;
+  st.online.st = 'run'; st.online.tt = '线上页面确认';
+  st.online.ss = '正在拉取线上页面核对日期…';
+  pubRender();
+  const exp = buildExpect(p.ctx);
+  const deadline = Date.now() + 4 * 60 * 1000;
+  let lastRes = null;
+  while (!p.stopped) {
+    try {
+      const dates = await fetchOnlineDates();
+      lastRes = evalExpect(exp, dates, p.ctx);
+      st.online.ss = renderChecks(lastRes);
+      pubRender();
+      if (!lastRes.some(r => !r.ok && !r.soft)) break;
+    } catch (e) {
+      st.online.ss = '拉取线上页面失败（' + esc(e.message) + '），稍后重试…';
+      pubRender();
+    }
+    if (Date.now() > deadline) break;
+    await sleep(8000);
+  }
+  if (p.stopped) return;
+  const hardFail = !lastRes || lastRes.some(r => !r.ok && !r.soft);
+  if (!hardFail) {
+    const anyWarn = lastRes.some(r => !r.ok);
+    const hasOld = lastRes.some(r => r.soft && r.label.indexOf('旧版文件') === 0);
+    st.online.st = (anyWarn || hasOld) ? 'warn' : 'ok';
+    st.online.tt = '线上页面确认完成';
+    const okLines = lastRes.filter(r => r.ok && !r.soft).map(r => r.label + ' ' + r.got);
+    if (hasOld) {
+      p.concl = { cls: 'warn', html: '⚠️ 流水线已成功，但本次上传的文件<b>未被页面采用</b>：文件名日期早于云端最新版本。<br>线上数据保持最新（未刷新）；如需用该文件内容生效，请把文件名日期改为更新的日期后重新上传。' };
+    } else if (anyWarn) {
+      p.concl = { cls: 'warn', html: '⚠️ 流水线已成功，线上页面已可访问；部分项未能确认变化（见上），请结合页面实际展示判断。' };
+    } else {
+      p.concl = { cls: 'ok', html: '✅ <b>数据已刷新成功</b>！线上页面已确认更新' + (okLines.length ? '<br>' + esc(okLines.join('；')) : '') +
+        '<div class="links"><a href="./?t=' + Date.now() + '">打开龙虎榜查看</a></div>' };
+    }
+    pubRender();
+    return;
+  }
+  st.online.st = 'warn';
+  st.online.tt = '线上页面暂未确认更新';
+  p.concl = { cls: 'warn', html: '⚠️ 流水线已成功，但 4 分钟内未确认线上页面出现预期日期。<br>常见原因：① Pages 发布有 1~2 分钟延迟；② 上传的文件日期不是云端最新（页面只取最新文件）。<br>可点“再检查一次”，或稍后直接打开龙虎榜查看。' };
+  p.canRecheck = true;
+  pubRender();
+}
+
+pubRecheck.addEventListener('click', () => {
+  if (!pub || pub.stopped) return;
+  pub.canRecheck = false; pub.concl = null;
+  pubRender();
+  if (pub.phase === 'online') pubOnline(); else pubTrack();
+});
+
+pubClose.addEventListener('click', () => {
+  if (!pub) return;
+  pub.stopped = true;
+  const c = pub.concl;
+  pubMask.classList.remove('show');
+  if (c) {
+    result.className = 'result ' + (c.cls === 'ok' ? 'ok' : 'bad');
+    result.innerHTML = c.html.replace(/<div class="links">[\s\S]*?<\/div>/, '') +
+      '<div class="links"><a href="./?t=' + Date.now() + '">打开龙虎榜查看</a><a href="./">返回龙虎榜</a></div>';
+  }
+  pub = null;
+});
 </script>
 </body>
 </html>
