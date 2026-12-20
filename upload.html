@@ -521,11 +521,16 @@ async function pubTrack() {
       }
       const mine = mineOf(((r.json && r.json.workflow_runs) || []));
       const done = mine.filter(w => w.status === 'completed');
-      const badruns = done.filter(w => w.conclusion !== 'success');
+      // 2026-12-21 修复：cancelled 是 GitHub 并发队列正常行为（批量多文件上传时，排队中的旧 run 被新 run 取代），
+      // 不算失败——只要存在任一 success（最后一次运行检出全部文件统一生成发布），按成功进入线上核对；仅 failure 为真失败
+      const badruns = done.filter(w => w.conclusion === 'failure');
+      const superseded = done.filter(w => w.conclusion === 'cancelled');
+      const okruns = done.filter(w => w.conclusion === 'success');
       st.run.ss = '已发现 ' + mine.length + '/' + names.size + ' 条流水线 · 完成 ' + done.length + ' · ' +
         (mine.length - done.length ? '排队/运行中 ' + (mine.length - done.length) : '无等待');
       const running = mine.find(w => w.status !== 'completed');
       if (running) st.run.ss += '<br>当前：第 ' + (mine.indexOf(running) + 1) + ' 条 · ' + (running.status === 'queued' ? '排队中' : '运行中');
+      if (superseded.length) st.run.ss += '<br>其中 ' + superseded.length + ' 条被后续流水线取代（同批多文件上传的正常队列行为，最后一次运行会统一处理全部数据）';
       if (mine.length < names.size && Date.now() - p.ctx.t0 > 120000)
         st.run.ss += '<br>' + (names.size - mine.length) + ' 个文件未触发流水线（内容与云端完全相同时 GitHub 不产生新提交，属正常）';
       pubRender();
@@ -550,7 +555,18 @@ async function pubTrack() {
         return;
       }
       if (mine.length > 0 && done.length === mine.length && Date.now() - t0 > 45000) {
-        st.run.st = 'ok'; st.run.tt = '流水线处理完成 · ' + done.length + ' 条全部成功' +
+        if (!okruns.length) {
+          // 全部终态但无一条成功（全部被取消）：可能被外部新提交的流水线取代，无法确认
+          st.run.st = 'warn'; st.run.tt = '流水线被取代，未能确认';
+          st.run.ss += '<br>本批触发的流水线全部被后续运行取代。';
+          st.online.st = 'wait'; st.online.ss = '后续流水线可能已用最新数据运行，请点“再检查一次”确认';
+          p.concl = { cls: 'warn', html: '⚠️ 本批触发的流水线全部被后续运行取代，无法直接确认。<br>如这次批量上传的最后一个文件之后没有其他上传，最后一次成功运行的流水线已统一处理了全部数据；请点“再检查一次”核对页面日期。' };
+          p.canRecheck = true;
+          pubRender();
+          return;
+        }
+        st.run.st = 'ok'; st.run.tt = '流水线处理完成 · 成功 ' + okruns.length + ' 条' +
+          (superseded.length ? '（另 ' + superseded.length + ' 条被队列取代，正常：最后一次运行包含全部数据）' : '') +
           (mine.length < names.size ? '（' + (names.size - mine.length) + ' 个文件未触发，内容与云端一致时属正常）' : '');
         pubRender();
         await pubOnline();
