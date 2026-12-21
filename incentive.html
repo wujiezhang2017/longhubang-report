@@ -356,6 +356,13 @@ body {
 .search-input:focus { border-color: #0099ff; box-shadow: 0 0 0 3px rgba(0, 153, 255, 0.12); }
 .search-input::placeholder { color: #94a3b8; }
 .person-block { margin-bottom: 26px; }
+/* 2026-12-21 修复手机端溢出重叠：固定布局表格列宽不足时，长客户编号/业务号码不断行
+   会伸出单元格叠到相邻列文字上——允许任意位置断行（列宽足够时不会触发折行，桌面无变化） */
+.inc-table td { white-space: normal; overflow-wrap: anywhere; word-break: break-all; }
+/* 手机端页头标题不强制单行（长标题如"激励积分清单（全部 13 人）"会超出容器） */
+@media (max-width: 767px) {
+    .header h1 { white-space: normal; letter-spacing: 2px; }
+}
 </style>
 </head>
 <body>
