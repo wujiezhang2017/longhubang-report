@@ -247,6 +247,26 @@ function todayStr() {
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
 
+// 2026-12-21 修复：从原文件名提取日期（YYYYMMDD/YYYYMM/带分隔符等）预填向导——
+// 用户诉求：日期格式正确就应保持原日期导入（如20261219），向导不应默认改成上传当天（21号）
+function guessDateStr(name, ruleKey) {
+  const n = name || '';
+  let m;
+  if ((m = /(\d{4})[-_年.\/]?(\d{2})[-_月.\/]?(\d{2})/.exec(n))) {
+    const y = m[1], mo = m[2], d = m[3];
+    const num = parseInt(y + mo + d, 10);
+    // 合法性基本检查：1990~2100 年，月份 01~12，日子 01~31
+    if (num >= 19900101 && num <= 21001231 && parseInt(mo, 10) >= 1 && parseInt(mo, 10) <= 12
+        && parseInt(d, 10) >= 1 && parseInt(d, 10) <= 31) return y + '-' + mo + '-' + d;
+  }
+  if ((m = /(\d{4})[-_年.\/]?(\d{1,2})/.exec(n)) && ruleKey === 'zhitai') {
+    // 质态表只认年月，日子任选（选不出就取15日居中）
+    const mo = m[2].padStart(2, '0');
+    if (parseInt(m[1], 10) >= 1990 && parseInt(mo, 10) >= 1 && parseInt(mo, 10) <= 12) return m[1] + '-' + mo + '-15';
+  }
+  return '';  // 提取不到 → 调用方回落当天
+}
+
 function guessRule(name) {
   const n = name || '';
   if (/吸粉|企微/.test(n)) return RULES.find(r => r.key === 'qiwei');
@@ -269,7 +289,9 @@ function openRenameModal(it) {
   if (busy || !it) return;
   renaming = it;
   selRule = guessRule(it.f.name);
-  if (!mDate.value) mDate.value = todayStr();
+  // 2026-12-21 修复：优先用原文件名里的日期预填（保持原日期导入），提取不到才默认当天
+  const guessed = guessDateStr(it.f.name, selRule.key);
+  mDate.value = guessed || todayStr();
   mOrig.textContent = '原文件：' + it.f.name;
   mTypes.innerHTML = '';
   RULES.forEach(r => {
@@ -288,8 +310,8 @@ function refreshModal() {
   [...mTypes.children].forEach(c => c.classList.toggle('on', c.dataset.key === selRule.key));
   const needDate = selRule.needs !== 'fixed';
   mDateWrap.classList.toggle('hidden', !needDate);
-  mDateLabel.textContent = selRule.needs === 'month' ? '② 数据所属月份（选当月任意一天）' : '② 数据日期';
-  if (needDate && !mDate.value) mDate.value = todayStr();
+  mDateLabel.textContent = selRule.needs === 'month' ? '② 数据所属月份（选当月任意一天）' : '② 数据日期（保持文件原有日期即可，早于当天属正常）';
+  if (needDate && !mDate.value) mDate.value = guessDateStr(renaming ? renaming.f.name : '', selRule.key) || todayStr();
   const ok = !needDate || !!mDate.value;
   let name = '';
   if (ok) name = buildName(selRule, mDate.value);
