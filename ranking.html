@@ -3,6 +3,14 @@
 <meta name="robots" content="noindex,nofollow">
 <!-- __GATE_ENC__ -->
 <title>访问验证</title>
+<script>
+/* v3 首帧判定（2026-12-25）：存储里已有密钥 → 立刻标记，密码卡从首帧就不渲染（解决下钻闪密码卡） */
+(function(){
+  var has = false;
+  try { has = !!window["sessionStorage"].getItem("lhb_k"); } catch (e) {}
+  if (has) document.documentElement.className += ' gate-saved';
+})();
+</script>
 <style>
 *{box-sizing:border-box}body{margin:0;font-family:'Microsoft YaHei','PingFang SC',sans-serif;background:linear-gradient(180deg,#0b2d4d,#0d4f7c);min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
 .card{background:#fff;border-radius:16px;padding:34px 26px 26px;width:100%;max-width:360px;text-align:center;box-shadow:0 18px 50px rgba(0,0,0,.35)}
@@ -15,7 +23,14 @@ button{width:100%;margin-top:12px;padding:12px;font-size:15px;font-weight:700;co
 button:disabled{background:#b3dcf7;cursor:not-allowed}
 .err{color:#be123c;font-size:13px;margin-top:10px;min-height:18px}
 .foot{margin-top:16px;font-size:11px;color:#94a3b8}
-.loading{position:fixed;left:0;top:0;right:0;bottom:0;display:none;align-items:center;justify-content:center;color:#cfe6ff;font-size:14px;letter-spacing:3px}
+.loading{position:fixed;left:0;top:0;right:0;bottom:0;display:none;align-items:center;justify-content:center;color:#cfe6ff;font-size:14px;letter-spacing:3px;flex-direction:column;gap:14px}
+/* v3：已存密钥 → 密码卡首帧即隐藏；loading 改浅色（与页面内容背景一致，过渡不突兀） */
+html.gate-saved body{background:#f5f7fa}
+html.gate-saved #gcard{display:none}
+html.gate-saved .loading{display:flex;color:#0d4f7c;letter-spacing:4px;font-size:15px}
+.spin{display:none;width:26px;height:26px;border-radius:50%;border:3px solid #b3dcf7;border-top-color:#0099ff;animation:spin .8s linear infinite}
+html.gate-saved .spin{display:block}
+@keyframes spin{to{transform:rotate(360deg)}}
 </style></head>
 <body>
 <div class="card" id="gcard">
@@ -27,7 +42,7 @@ button:disabled{background:#b3dcf7;cursor:not-allowed}
  <div class="err" id="err"></div>
  <div class="foot">请勿外传访问密码</div>
 </div>
-<div class="loading" id="loading">正在进入…</div>
+<div class="loading" id="loading"><span class="spin"></span>正在进入…</div>
 <script>
 (function(){
 var KEYRING = [{"s":"XTvbmkgPLfAEgQc1moq+IQ==","n":"/bF1E3m1xMWS/B0R","w":"Ig0pk3h5kC/eiAR03PuopOGBdWGihBHupVI0P81AburOHLDHvJYNiMiNRW8VAeAg"},{"s":"qeWqXtXxo5KWMZNQiDTKow==","n":"2bWMF7GDnnXjB+kC","w":"77dQeZS5ZjkUMwVbMyH1pmhzg3AKHxxqO4r3eEdNSqbz6+zpDPuhln+77XNtwTQr"},{"s":"ClsZT7+tBrQxAczkyQ9y2A==","n":"FE5P9JNUbbVwdhf2","w":"k9i1H/KSAHnxx7/gEfJxhFD2Gu2kf0+K0MMzq4ElteMh8bs4dqyU9OSp/6+MLKbO"},{"s":"dVPnNdDbVInTBzxWmEZhqw==","n":"4ZKNRGQXlAY6BrI2","w":"sF9I7tOXDH+0p3Q9/HoTV/4WjCfvwyK+4++5I8AI5A9PQ0wqQE3Ac4a5RsW6mSWF"},{"s":"s/IZIjzWLMpA+2qTmvF6Vg==","n":"OWhEUJh5LJQbdLXt","w":"KJFXSgHoALyXH6zrdVMizT96WaPnUeaURJraEsB6Q9Y4fgYxmBPyvYegHDiKOOH3"},{"s":"Zkg3JwXsR9l9ZlI7WiHofQ==","n":"ddojZc/N8DbHz7mZ","w":"WYdcZsrJakC8sDVwCXdBxOThuckxGyTCMLnvQrV0HhZrOZ/WqdOq8t3zKDFHjwCU"},{"s":"fWgFvOT/TtDxWTEqLOXnBg==","n":"i7GaMQJhzmwyQzuu","w":"1QsqLAbAnTC3zPZIcTO6SIQ+Sj8+x0IchDvBWFQM7ncuIdQ5fpYK4zJxVs2mbVdi"},{"s":"HX/pHaf7ydHCSpjErIW2Rg==","n":"FcOYlVQq8Et6XcoC","w":"eZwymYC5Txkiux3MNuxHMdwxQZYy2HqwPfq+NX899wHEKenHWL/ofB3uJDq2RxAH"},{"s":"ZofDy9naH6OtQHPL7O9Sqw==","n":"m+kaGFIbpYbNJhTW","w":"aNaMavB/Vfrhj13aRdelWlSZGBIn8qsl+/3Zirem6BcPH09NAJR8X8XiKTkrYLLl"},{"s":"wGfckdxKrkzgs/xT6/sWHQ==","n":"kSYdZ2l6sf74qLQG","w":"+1xQmbGFjA+qqwMEO2icIFn75JvoP2M+9whLU79xOmwaTEbl1CUmFDY7HhUXZ1jL"},{"s":"e2udZRoNNbDIInu9Ss2GUA==","n":"stfPWZ9fi2kdKPXu","w":"SJmu49Zi1Tk62TxQ17WXPN5BWygydWc14tzF7R+4cKl3dgBDoDxAMWWk0mdoHui2"},{"s":"iBcNN0Gl9iyrUx+Bvra5Sg==","n":"uS7592g28q1eqQJj","w":"5Mrv5m0M37cZYdlgLWVjU29VnlCR38S21jUsAGL1bKlexsiydzt+ITMpoThw2TDX"},{"s":"akMI7wnQ3VljrbEpUPj50Q==","n":"O0NU3xnxx2GWLDQ0","w":"t5sqD/wpkJ/DQ0mCxgIUCR1kiBYoKfVRwVgxYkk0NF0p7ADhmdgnknZU6+FWiI0W"},{"s":"g69ZU5s66HcUKH/63PM+BQ==","n":"rw+L0Ul7+hOFtVNc","w":"FC1dqkfjE0Hc8VJ3d3edkV3jhV0rZI04DcJS+mZhqomCbpZjaunoEi55opmEFzuh"},{"s":"PVL7MmtqRaH9npIH1MGOUg==","n":"yl34W+YnAqJ6e4zj","w":"W4imOtCOcpnjpoDvwZrGZBknZG58SDHDSTc77NTDdHjAIDuO8EWZJWES8ctO2xRH"}];
@@ -65,6 +80,7 @@ function writePage(html){
     setTimeout(function(){
       var c2 = $('gcard');
       if (c2) {
+        document.documentElement.classList.remove('gate-saved');  /* v3：恢复密码卡必须先移除首帧隐藏类 */
         c2.style.display = '';
         var l2 = $('loading'); if (l2) l2.style.display = 'none';
         var e2 = $('err'); if (e2) e2.textContent = '页面渲染失败，请点“进 入”重试';
@@ -90,6 +106,7 @@ function go(){
       /* 会话密钥失效（如密钥轮换）：清除并回到手动输入 */
       saved = null;
       try { STORE.removeItem(SKEY); } catch (e) {}
+      document.documentElement.classList.remove('gate-saved');  /* v3：恢复密码卡 */
       var l2 = $('loading'); if (l2) l2.style.display = 'none';
       var g2 = $('gcard'); if (g2) g2.style.display = '';
       var e2 = $('err'); if (e2) e2.textContent = '会话已失效，请重新输入密码';
@@ -106,14 +123,14 @@ function go(){
     return show(k).catch(function(){ $('err').textContent = '解密失败，请刷新重试'; $('go').disabled = false; });
   }).catch(function(){ $('err').textContent = '验证出错，请刷新重试'; $('go').disabled = false; });
 }
+/* 2026-12-25 修复：事件绑定无条件执行——原 v2 中 saved 存在时只走自动解密分支、
+   不绑按钮事件，一旦会话密钥失效恢复密码卡后，点"进 入"无反应（本次实测抓到） */
+$('go').addEventListener('click', go);
+$('pw').addEventListener('keydown', function(e){ if (e.key === 'Enter') go(); });
 if (saved) {
-  /* 本会话已验证过：先隐藏门禁卡避免闪现，显示“正在进入”，load 后静默解密 */
-  var g = $('gcard'); if (g) g.style.display = 'none';
-  var ld = $('loading'); if (ld) ld.style.display = 'flex';
+  /* 本会话已验证过：CSS(gate-saved)已隐藏门禁卡，load 后静默解密 */
   go();
 } else {
-  $('go').addEventListener('click', go);
-  $('pw').addEventListener('keydown', function(e){ if (e.key === 'Enter') go(); });
   $('pw').focus();
 }
 })();
